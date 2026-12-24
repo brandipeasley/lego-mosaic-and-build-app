@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Brick workshop</title>
+<meta name="claude:search" content="A LEGO-compatible brick design app. Build 3D models such as a desk business card holder or turn a photo into a stud mosaic, change colors and piece sizes, ask an AI helper for changes, follow step by step directions, and export a PDF and shopping lists for LEGO Pick a Brick and BrickLink. Bright yellow 3D stage beside a white control panel. Also a brick builder, mosaic maker or parts list tool.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header>
+  <h1>Brick workshop</h1>
+  <input id="name" aria-label="Project name" maxlength="60">
+  <div class="seg" role="group" aria-label="What to make"><button id="mBuild" data-mode="build">Build</button><button id="mMosaic" data-mode="mosaic">Mosaic</button></div>
+  <div class="tools"><button id="undo">Undo</button><button id="redo">Redo</button><button id="save">Save</button><button id="open">Open</button></div>
+  <claude-header></claude-header>
+</header>
+<main>
+  <section id="stage" aria-label="Model">
+    <div id="three"></div><canvas id="flat" hidden></canvas>
+    <p id="facts"></p>
+    <div id="stageBtns"></div>
+    <div id="selbar" hidden></div>
+  </section>
+  <section id="side">
+    <nav class="tabs" role="tablist"><button role="tab" id="tDesign" data-tab="design">Design</button><button role="tab" id="tHelper" data-tab="helper">Helper</button><button role="tab" id="tSteps" data-tab="steps">Directions</button><button role="tab" id="tShop" data-tab="shop">Shop</button></nav>
+    <div id="design" class="pane"></div>
+    <div id="helper" class="pane" hidden>
+      <div id="log" aria-live="polite"></div>
+      <div id="ideas"></div>
+      <form id="ask"><textarea id="askText" rows="2" placeholder="Describe a change, or something new to build" aria-label="Message to the helper"></textarea><button id="askBtn" class="go">Send</button></form>
+    </div>
+    <div id="steps" class="pane" hidden></div>
+    <div id="shop" class="pane" hidden></div>
+  </section>
+</main>
+<dialog id="dlg" aria-label="Projects"><div id="dlgBody"></div></dialog>
+<div id="toast" role="status"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="elements.js"></script>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body></html>
