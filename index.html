@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Brick workshop</title>
-<meta name="claude:search" content="A LEGO-compatible brick design app. Build 3D models such as a desk business card holder or turn a photo into a stud mosaic, change colors and piece sizes, ask an AI helper for changes, follow step by step directions, and export a PDF and shopping lists for LEGO Pick a Brick and BrickLink. Bright yellow 3D stage beside a white control panel. Also a brick builder, mosaic maker or parts list tool.">
+<meta name="claude:search" content="A LEGO-compatible brick design app. Build 3D models such as a desk business card holder or turn a photo into a stud mosaic, change colors and piece sizes, ask an AI helper for changes, list the bricks you already own from photos, follow step by step directions, and export a PDF and shopping lists for LEGO Pick a Brick and BrickLink. Bright yellow 3D stage beside a white control panel. Also a brick builder, mosaic maker or parts list tool.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -21,13 +21,14 @@
     <div id="selbar" hidden></div>
   </section>
   <section id="side">
-    <nav class="tabs" role="tablist"><button role="tab" id="tDesign" data-tab="design">Design</button><button role="tab" id="tHelper" data-tab="helper">Helper</button><button role="tab" id="tSteps" data-tab="steps">Directions</button><button role="tab" id="tShop" data-tab="shop">Shop</button></nav>
+    <nav class="tabs" role="tablist"><button role="tab" id="tDesign" data-tab="design">Design</button><button role="tab" id="tBricks" data-tab="bricks">My bricks</button><button role="tab" id="tHelper" data-tab="helper">Helper</button><button role="tab" id="tSteps" data-tab="steps">Directions</button><button role="tab" id="tShop" data-tab="shop">Shop</button></nav>
     <div id="design" class="pane"></div>
     <div id="helper" class="pane" hidden>
       <div id="log" aria-live="polite"></div>
       <div id="ideas"></div>
       <form id="ask"><textarea id="askText" rows="2" placeholder="Describe a change, or something new to build" aria-label="Message to the helper"></textarea><button id="askBtn" class="go">Send</button></form>
     </div>
+    <div id="bricks" class="pane" hidden></div>
     <div id="steps" class="pane" hidden></div>
     <div id="shop" class="pane" hidden></div>
   </section>

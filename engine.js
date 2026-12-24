@@ -50,9 +50,9 @@
   function occupancy(list) { const m = new Map(); list.forEach((b, i) => eachCell(b, (x, y, z) => m.set(key(x, y, z), i))); return m; }
 
   // Turn single-stud cells into real pieces, with seams that overlap the layer below.
-  // cells: [{x, y, z, kind, c}]; fixed: pieces already standing
+  // cells: [{x, y, z, kind, c}]; fixed: pieces already standing; stock: {"part|color": how many you own}, used first
   function pack(cells, opts = {}) {
-    const maxLen = opts.maxLen || 8, out = [], fixed = opts.fixed || [], occ = occupancy(fixed);
+    const stock = opts.stock ? { ...opts.stock } : null, maxLen = opts.maxLen || 8, out = [], fixed = opts.fixed || [], occ = occupancy(fixed);
     let seed = opts.seed || 1; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
     const groups = new Map();
     for (const q of cells) { const k = q.z + '|' + q.kind; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(q); }
@@ -83,10 +83,12 @@
           if (left.has((q.x + w) + ',' + q.y) && !left.has((q.x + w + 1) + ',' + q.y) && w > 1) s -= 2;
           if (left.has(q.x + ',' + (q.y + d)) && !left.has(q.x + ',' + (q.y + d + 1)) && d > 1) s -= 2;
           if (opts.jitter) s = s * (1 - rnd() * Math.min(.8, opts.jitter / 12)) + rnd() * opts.jitter;
-          if (!made(p.id, q.c)) s -= 1000;
+          const own = stock && stock[p.id + '|' + q.c] > 0;
+          if (own) s += 14; else if (!made(p.id, q.c)) s -= 1000;
           if (!best || s > best.s) best = { s, b: { p: p.id, c: q.c, x: q.x, y: q.y, z, r } };
         }
         if (!best) continue;
+        if (stock) stock[best.b.p + '|' + best.b.c]--;
         out.push(best.b); const idx = fixed.length + out.length - 1;
         eachCell(best.b, (x, y, zz) => { occ.set(key(x, y, zz), idx); left.delete(x + ',' + y); });
       }
@@ -123,10 +125,10 @@
     return cells;
   }
   const build = (boxes, opts = {}) => solve(boxesToCells(boxes, opts.fixed), opts);
-  function repack(list, maxLen) {
+  function repack(list, maxLen, stock) {
     const cells = [];
     for (const b of list) { const [w, d] = dims(b), k = partById.get(b.p).kind; for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) cells.push({ x: b.x + i, y: b.y + j, z: b.z, kind: k, c: b.c }); }
-    return solve(cells, { maxLen });
+    return solve(cells, { maxLen, stock });
   }
 
   // Which pieces overlap, and which are not joined to the main body?
@@ -154,26 +156,34 @@
   }
 
   // ---- Templates ----
-  const HOLDER = { type: 'holder', width: 12, depth: 2, front: 2, back: 4, main: 272, accent: 14, base: 0, pattern: 'stripe', maxLen: 8 };
+  // Optional o.colors = {front, back, sides, ledge, floor, pen} override main, accent and base for one area.
+  const HOLDER = { type: 'holder', width: 12, depth: 2, front: 2, back: 4, main: 272, accent: 14, base: 0, pattern: 'stripe', maxLen: 8, pen: 'none', penWidth: 4, penHeight: 8, colors: {} };
   const CUP = { type: 'cup', width: 8, depth: 8, back: 9, main: 15, accent: 4, base: 0, pattern: 'stripe', maxLen: 8 };
-  function template(o) {
+  const AREAS = { front: 'main', back: 'main', sides: 'main', pen: 'main', ledge: 'accent', floor: 'base' };
+  const areaColor = (o, k) => k in AREAS ? (o.colors && o.colors[k] !== undefined ? o.colors[k] : o[AREAS[k]]) : o[k];
+  const hasPen = o => o.type === 'holder' && (o.pen === 'left' || o.pen === 'right');
+  function template(o, stock) {
     const B = [], top = o.smooth === false ? 'plate' : 'tile', add = (kind, x, y, z, w, d, layers, color) => { if (w > 0 && d > 0) B.push({ kind, x, y, z, w, d, layers, color }); };
     if (o.type === 'holder') {
-      const W = o.width + 2, D = o.depth + 4, front = o.front, back = Math.max(o.back, o.front), yb = D - 2;
-      add('plate', 0, 0, 0, W, D, 1, o.base);
-      add(top, 0, 0, 1, W, 1, 1, o.accent); add(top, 0, D - 1, 1, W, 1, 1, o.accent);
-      add('tile', 1, 2, 1, o.width, o.depth, 1, o.base);
+      const W = o.width + 2, D = o.depth + 4, front = o.front, back = Math.max(o.back, o.front), yb = D - 2, col = k => areaColor(o, k);
+      const pw = hasPen(o) ? o.penWidth || 4 : 0, X = o.pen === 'left' ? pw : 0, px = X ? 0 : W;
+      add('plate', 0, 0, 0, W + pw, D, 1, o.base);
+      add(top, X, 0, 1, W, 1, 1, col('ledge')); add(top, X, D - 1, 1, W, 1, 1, col('ledge'));
+      add('tile', X + 1, 2, 1, o.width, o.depth, 1, col('floor'));
       const hAt = y => y <= 1 ? front : y >= yb ? back : Math.round(front + (back - front) * (y - 1) / (yb - 1));
-      const wall = (x, y, w) => {
+      const on = (x, y, k) => o.pattern === 'stripe' ? k === 1 : o.pattern === 'checker' ? ((x + y) >> 1) % 2 === k % 2 : false;
+      const wall = (x, y, w, c) => {
         const h = hAt(y);
-        for (let k = 0; k < h; k++) for (let i = 0; i < w; i++) {
-          const on = o.pattern === 'stripe' ? k === 1 : o.pattern === 'checker' ? ((x + i) >> 1) % 2 === k % 2 : false;
-          add('brick', x + i, y, 1 + 3 * k, 1, 1, 1, on ? o.accent : o.main);
-        }
-        add(top, x, y, 1 + 3 * h, w, 1, 1, o.main);
+        for (let k = 0; k < h; k++) for (let i = 0; i < w; i++) add('brick', X + x + i, y, 1 + 3 * k, 1, 1, 1, on(x + i, 0, k) ? o.accent : c);
+        add(top, X + x, y, 1 + 3 * h, w, 1, 1, c);
       };
-      wall(0, 1, W); wall(0, yb, W);
-      for (let y = 2; y < yb; y++) { wall(0, y, 1); wall(W - 1, y, 1); }
+      wall(0, 1, W, col('front')); wall(0, yb, W, col('back'));
+      for (let y = 2; y < yb; y++) { wall(0, y, 1, col('sides')); wall(W - 1, y, 1, col('sides')); }
+      if (pw) { // a hollow box for pens on the same base
+        const h = o.penHeight || 8, c = col('pen'), z = 1 + 3 * h;
+        for (let k = 0; k < h; k++) for (let x = 0; x < pw; x++) for (let y = 0; y < D; y++) if (!x || !y || x === pw - 1 || y === D - 1) add('brick', px + x, y, 1 + 3 * k, 1, 1, 1, on(x, y, k) ? o.accent : c);
+        add(top, px, 0, z, pw, 1, 1, c); add(top, px, D - 1, z, pw, 1, 1, c); add(top, px, 1, z, 1, D - 2, 1, c); add(top, px + pw - 1, 1, z, 1, D - 2, 1, c);
+      }
     } else if (o.type === 'cup') {
       const W = o.width, D = o.depth, h = o.back;
       add('plate', 0, 0, 0, W, D, 1, o.base);
@@ -184,11 +194,11 @@
       }
       const z = 1 + 3 * h; add(top, 0, 0, z, W, 1, 1, o.main); add(top, 0, D - 1, z, W, 1, 1, o.main); add(top, 0, 1, z, 1, D - 2, 1, o.main); add(top, W - 1, 1, z, 1, D - 2, 1, o.main);
     }
-    const list = build(B, { maxLen: o.maxLen });
+    const list = build(B, { maxLen: o.maxLen, stock });
     if (check(list).ok || !B.length) return list;
     // Still loose: stand everything on a second base plate layer so the seams overlap.
     const base = B[0], up = B.slice(1).map(q => ({ ...q, z: q.z + 1 }));
-    return build([{ ...base, layers: 2 }, ...up], { maxLen: o.maxLen });
+    return build([{ ...base, layers: 2 }, ...up], { maxLen: o.maxLen, stock });
   }
 
   // ---- Building order ----
@@ -258,10 +268,40 @@
     return { face, back, all: [...back, ...face] };
   }
 
+  // ---- Bricks you own: {"part|color": quantity} ----
+  const findPart = (kind, a, b) => PARTS.find(p => p.kind === kind && p.a === Math.min(a, b) && p.b === Math.max(a, b)) || null;
+  // Adds have (already owned) and qty (still to buy) to each parts-list row
+  const subtract = (rows, inv) => rows.map(r => { const have = Math.min(r.qty, inv[r.key] || 0); return { ...r, need: r.qty, have, qty: r.qty - have }; });
+  const owned = (list, inv) => subtract(bom(list), inv).reduce((n, r) => n + r.have, 0);
+  // Pick the wall, accent and base colors that use the most owned bricks
+  function matchColors(o, inv) {
+    const n = new Map(); for (const [k, q] of Object.entries(inv)) { const c = +k.split('|')[1]; n.set(c, (n.get(c) || 0) + q); }
+    const own = [...n].sort((a, b) => b[1] - a[1]).slice(0, 10).map(q => q[0]); let best = { ...o, colors: {} };
+    for (const k of ['main', 'accent', 'base']) {
+      let top = owned(template(best, inv), inv), pick = best[k];
+      for (const c of own) { if (k === 'accent' && c === best.main) continue; const s = owned(template({ ...best, [k]: c }, inv), inv); if (s > top) { top = s; pick = c; } }
+      best = { ...best, [k]: pick };
+    }
+    return best;
+  }
+  // Turn Claude's reading of a photo into rows we can trust the shape of
+  function readScan(v) {
+    const rows = [], other = [];
+    for (const q of Array.isArray(v && v.bricks) ? v.bricks.slice(0, 200) : []) {
+      const n = Math.min(999, Math.round(+q.count)), p = findPart(String(q.type), +q.short, +q.long), c = findColor(q.color);
+      if (!(n > 0)) continue;
+      if (!p) { other.push(`${n} × ${String(q.color || '')} ${String(q.type || 'piece')} ${+q.short || '?'} × ${+q.long || '?'}`.slice(0, 80)); continue; }
+      const color = c || colorById.get(71), old = rows.find(r => r.p === p.id && r.c === color.id), sure = q.sure !== false && !!c;
+      if (old) { old.n += n; old.sure = old.sure && sure; } else rows.push({ p: p.id, c: color.id, n, sure });
+    }
+    for (const q of Array.isArray(v && v.other) ? v.other.slice(0, 40) : []) other.push(`${Math.max(1, Math.round(+q.count) || 1)} × ${String(q.what || 'piece')}`.slice(0, 80));
+    return { rows, other };
+  }
+
   // ---- Shopping files ----
   const legoCsv = (rows, ids = {}) => 'elementId,quantity\n' + rows.map(r => [ids[r.key] || elementId(r.part.id, r.color.id), r.qty]).filter(r => r[0]).map(r => r.join(',')).join('\n') + '\n';
   const brickLinkXml = rows => '<INVENTORY>\n' + rows.map(r => `<ITEM><ITEMTYPE>P</ITEMTYPE><ITEMID>${r.part.bl}</ITEMID><COLOR>${r.color.bl}</COLOR><MINQTY>${r.qty}</MINQTY></ITEM>`).join('\n') + '\n</INVENTORY>';
   const plainCsv = (rows, ids = {}) => 'Quantity,Part,Design number,Color,LEGO element ID,BrickLink part,BrickLink color\n' + rows.map(r => [r.qty, `"${r.part.name}"`, r.part.id, r.color.name, ids[r.key] || elementId(r.part.id, r.color.id), r.part.bl, r.color.bl].join(',')).join('\n') + '\n';
 
-  root.Bricks = { COLORS, colorById, findColor, PARTS, partById, elementId, elementIds, hasCatalog, made, dims, eachCell, occupancy, key, pack, build, repack, check, bounds, HOLDER, CUP, template, steps, bom, quantize, mosaicPieces, legoCsv, brickLinkXml, plainCsv };
+  root.Bricks = { COLORS, colorById, findColor, PARTS, partById, elementId, elementIds, hasCatalog, made, dims, eachCell, occupancy, key, pack, build, repack, check, bounds, HOLDER, CUP, AREAS, areaColor, hasPen, template, findPart, subtract, owned, matchColors, readScan, steps, bom, quantize, mosaicPieces, legoCsv, brickLinkXml, plainCsv };
 })(typeof window === 'undefined' ? globalThis : window);
